@@ -290,6 +290,13 @@ class CalendarElement extends HTMLElement {
       newEvent.title = `🌐 Remote · ${newEvent.title}`;
     } */
 
+    // Event-specific permissions may restrict global editing permissions.
+    if (event.extendedProps?.canEdit === false) {
+      newEvent.editable = false;
+      newEvent.startEditable = false;
+      newEvent.durationEditable = false;
+    }
+
     return newEvent;
   };
 
@@ -518,8 +525,14 @@ class CalendarElement extends HTMLElement {
           executedRemotely: info.event.extendedProps.executedRemotely,
         },
         {
-          canEdit: this._options.hasChangePermission,
-          canDelete: this._options.hasDeletePermission,
+          canEdit:
+            this._options.hasChangePermission &&
+            !this.hasAttribute("readonly") &&
+            info.event.extendedProps.canEdit !== false,
+          canDelete:
+            this._options.hasDeletePermission &&
+            !this.hasAttribute("readonly") &&
+            info.event.extendedProps.canDelete !== false,
         },
         this
       );

@@ -265,3 +265,37 @@ Once a tag (e.g. `v1.0.1`) is pushed to GitHub:
 
 3. **Automated Dependabot PRs:**
    GitHub Dependabot in PMS will automatically detect the new release tag and open a Pull Request bumping the version.
+
+## Event-specific permissions and actions
+
+Individual events can optionally define permissions and navigation
+actions through `extendedProps`.
+
+```json
+{
+  "extendedProps": {
+    "canEdit": false,
+    "canDelete": false,
+    "actions": [
+      {
+        "label": "View details",
+        "icon": "eye",
+        "url": "/events/101/"
+      }
+    ]
+  }
+}
+```
+
+- `canEdit: false` disables the Edit action, dragging and resizing.
+- `canDelete: false` disables the Delete action.
+- Event-specific permissions cannot grant denied global permissions.
+- Omitting permissions preserves the default calendar behaviour.
+- `actions` is an optional array of navigation actions.
+- Each action requires a non-empty `label` and a same-origin, root-relative `url`.
+- The optional `icon` defaults to `external-link-alt`.
+- Custom actions are hidden in read-only calendars.
+
+The consuming application must determine available actions and
+enforce authorization on the server. Navigation actions should
+open pages or forms, not perform state-changing GET requests.

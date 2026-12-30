@@ -213,6 +213,204 @@ async function runTests() {
   const tooltipInstance = vm.runInContext('FCTooltip.getInstance(mockEventInfo)', sandbox);
   assert.strictEqual(tooltipInstance, null, 'Should return null when not registered');
 
+  console.log('Testing event-specific editing restrictions...');
+
+  const restrictedEvent = elementInstance.eventToFCEvent({
+    ...rawEvent,
+    extendedProps: {
+      canEdit: false,
+      canDelete: false
+    }
+  });
+
+  assert.strictEqual(restrictedEvent.editable, false);
+  assert.strictEqual(restrictedEvent.startEditable, false);
+  assert.strictEqual(restrictedEvent.durationEditable, false);
+  assert.strictEqual(restrictedEvent.extendedProps.canEdit, false);
+  assert.strictEqual(restrictedEvent.extendedProps.canDelete, false);
+
+  const unrestrictedEvent = elementInstance.eventToFCEvent({
+    ...rawEvent,
+    extendedProps: {
+      canEdit: true,
+      canDelete: true
+    }
+  });
+
+  assert.strictEqual(unrestrictedEvent.editable, undefined);
+  assert.strictEqual(unrestrictedEvent.startEditable, undefined);
+  assert.strictEqual(unrestrictedEvent.durationEditable, undefined);
+
+  assert.strictEqual(fcEvent.editable, undefined);
+  assert.strictEqual(fcEvent.startEditable, undefined);
+  assert.strictEqual(fcEvent.durationEditable, undefined);
+
+  console.log('Testing event-specific tooltip permissions...');
+
+  sandbox.capturedPermissions = null;
+
+  vm.runInContext(`
+    globalThis.originalTooltip = FCTooltip;
+    FCTooltip = class {
+      constructor(el, event, extraInfo, permissions) {
+        globalThis.capturedPermissions = permissions;
+      }
+    };
+  `, sandbox);
+
+  elementInstance._options = {
+    hasChangePermission: true,
+    hasDeletePermission: true
+  };
+
+  const mountEvent = (extendedProps = {}) => {
+    elementInstance.handleEventDidMount({
+      isMirror: false,
+      el: new MockElement(),
+      event: {
+        getResources: () => [],
+        extendedProps
+      }
+    });
+    return sandbox.capturedPermissions;
+  };
+
+  let permissions = mountEvent();
+  assert.strictEqual(permissions.canEdit, true);
+  assert.strictEqual(permissions.canDelete, true);
+
+  permissions = mountEvent({
+    canEdit: false,
+    canDelete: false
+  });
+
+  assert.strictEqual(permissions.canEdit, false);
+  assert.strictEqual(permissions.canDelete, false);
+
+  elementInstance._options = {
+    hasChangePermission: false,
+    hasDeletePermission: false
+  };
+
+  permissions = mountEvent({
+    canEdit: true,
+    canDelete: true
+  });
+
+  assert.strictEqual(permissions.canEdit, false);
+  assert.strictEqual(permissions.canDelete, false);
+
+  elementInstance._options = {
+    hasChangePermission: true,
+    hasDeletePermission: true
+  };
+
+  elementInstance.setAttribute('readonly', '');
+
+  permissions = mountEvent();
+  assert.strictEqual(permissions.canEdit, false);
+  assert.strictEqual(permissions.canDelete, false);
+
+  elementInstance.removeAttribute('readonly');
+
+  vm.runInContext('FCTooltip = globalThis.originalTooltip', sandbox);
+
+  console.log('Testing configurable tooltip navigation actions...');
+
+  sandbox.URL = URL;
+  sandbox.location = {
+    origin: 'https://example.test',
+    assign: (url) => {
+      sandbox.navigationTarget = url;
+    }
+  };
+
+  sandbox.actionTooltip = {
+    eventInfo: {
+      title: 'Test event',
+      extendedProps: {
+        actions: [
+          {
+            label: 'View details',
+            icon: 'eye',
+            url: '/events/101/'
+          },
+          {
+            label: 'External URL',
+            url: 'https://external.test/'
+          },
+          {
+            label: 'Protocol-relative URL',
+            url: '//external.test/'
+          },
+          {
+            label: 'Unsafe URL',
+            url: 'javascript:alert(1)'
+          },
+          {
+            label: '',
+            url: '/events/101/'
+          },
+          null
+        ]
+      }
+    },
+    extraInfo: {},
+    permissions: {
+      canEdit: false,
+      canDelete: false
+    },
+    calendarElement: new MockElement('calendar-element'),
+    tooltip: new MockElement()
+  };
+
+  vm.runInContext(`
+    FCTooltip.templates = {
+      infoView: (context) => {
+        globalThis.renderedActions = context.actions;
+        return '';
+      }
+    };
+
+    FCTooltip.prototype.renderInfoView.call(actionTooltip);
+  `, sandbox);
+
+  assert.strictEqual(sandbox.renderedActions.length, 1);
+  assert.strictEqual(sandbox.renderedActions[0].label, 'View details');
+  assert.strictEqual(sandbox.renderedActions[0].icon, 'eye');
+
+  sandbox.renderedActions[0].callback();
+
+  assert.strictEqual(
+    sandbox.navigationTarget,
+    'https://example.test/events/101/'
+  );
+
+  sandbox.actionTooltip.calendarElement.setAttribute('readonly', '');
+
+  vm.runInContext(
+    'FCTooltip.prototype.renderInfoView.call(actionTooltip)',
+    sandbox
+  );
+
+  assert.strictEqual(sandbox.renderedActions.length, 0);
+
+  sandbox.actionTooltip.calendarElement.removeAttribute('readonly');
+  sandbox.actionTooltip.eventInfo.extendedProps = {};
+  sandbox.actionTooltip.permissions = {
+    canEdit: true,
+    canDelete: true
+  };
+
+  vm.runInContext(
+    'FCTooltip.prototype.renderInfoView.call(actionTooltip)',
+    sandbox
+  );
+
+  assert.strictEqual(sandbox.renderedActions.length, 2);
+  assert.strictEqual(sandbox.renderedActions[0].label, 'Edit event');
+  assert.strictEqual(sandbox.renderedActions[1].label, 'Delete event');
+
   console.log('All JavaScript v7 compatibility checks passed successfully!');
 }
 
