@@ -151,6 +151,44 @@ class FCTooltip extends BaseTooltip {
       });
     }
 
+    // Optional navigation actions supplied by the calendar consumer.
+    const customActions = eventInfo.extendedProps?.actions;
+
+    if (
+      !this.calendarElement?.hasAttribute("readonly") &&
+      Array.isArray(customActions)
+    ) {
+      for (const action of customActions) {
+        if (
+          !action ||
+          typeof action.label !== "string" ||
+          !action.label.trim() ||
+          typeof action.url !== "string" ||
+          !action.url.startsWith("/") ||
+          action.url.startsWith("//")
+        ) {
+          continue;
+        }
+
+        let target;
+        try {
+          target = new URL(action.url, window.location.origin);
+        } catch {
+          continue;
+        }
+
+        if (target.origin !== window.location.origin) {
+          continue;
+        }
+
+        actions.push({
+          label: action.label,
+          icon: action.icon || "external-link-alt",
+          callback: () => window.location.assign(target.href),
+        });
+      }
+    }
+
     this.tooltip.innerHTML = FCTooltip.templates.infoView({
       title: eventInfo.title,
       color: eventInfo.color || eventInfo.backgroundColor,
